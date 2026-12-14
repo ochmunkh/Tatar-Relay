@@ -39,6 +39,35 @@ request:
 """)
 
 
+def test_allow_python_hooks_rejects_non_boolean():
+    # security.allow_python_hooks: "false" (a quoted STRING) must not be
+    # silently treated as truthy-enabled by a bare bool(...) cast: Python's
+    # bool("false") is True, which would bypass the declarative-only guard
+    # for an untrusted/community profile that spelled the value this way.
+    for bad in ('"false"', '"true"', "0", "1", "[]"):
+        with pytest.raises(ProfileError):
+            Profile.loads(f"""
+name: stringy-hook-flag
+scope: {{ hosts: [ "x.example.com" ] }}
+security: {{ allow_python_hooks: {bad} }}
+request:
+  envelope: {{ locate: [ {{ in: raw }} ] }}
+  transform: [ base64_decode ]
+""")
+
+
+def test_allow_python_hooks_accepts_real_booleans():
+    for ok in ("true", "false"):
+        Profile.loads(f"""
+name: real-hook-flag
+scope: {{ hosts: [ "x.example.com" ] }}
+security: {{ allow_python_hooks: {ok} }}
+request:
+  envelope: {{ locate: [ {{ in: raw }} ] }}
+  transform: [ base64_decode ]
+""")
+
+
 def test_scope_enforcement():
     p = Profile.loads("""
 name: scoped

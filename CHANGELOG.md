@@ -22,7 +22,16 @@
   давтахгүй).
 - **Burp Comment багана:** `Seal.preview` нь control, bidi, мөр/догол таслагч
   тэмдэгтийг цэвэрлэж, surrogate хослолыг таслахгүй.
-- Нийт: **330 тест** (Python) + Java LogicTest/ExtensionLoadTest.
+- **`allow_python_hooks` type confusion засав.** `security.allow_python_hooks`
+  нь зөвхөн литерал YAML boolean (`true`/`false`) байхыг шаардана; өмнө нь
+  `bool(...)` хөрвүүлэлт ашигласан тул quoted `"false"` мэт string утга
+  Python-д `True` болж, declarative-only хамгаалалтыг тойрч болдог байсан.
+  Одоо ямар ч bool биш утга профайлыг load хийхээс татгалзана.
+- **Response editor scope parity.** Burp Repeater-ийн RESPONSE editor
+  re-encrypt хийхдээ host/path дамжуулдаггүй байсан тул scope дахин
+  шалгагддаггүй байв (request editor болон Intruder seal-тай parity
+  алдагдсан). Одоо гурав адил host/path дамжуулж, scope-ийг дахин шалгана.
+- Нийт: **332 тест** (Python) + Java LogicTest/ExtensionLoadTest.
 
 ## [0.8.0] — 2026-11-22 · Bridge & supply-chain hardening, async Burp editors, Intruder fuzzing
 

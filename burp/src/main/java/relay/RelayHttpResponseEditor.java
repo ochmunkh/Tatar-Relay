@@ -23,7 +23,11 @@ import static relay.RelayHttpRequestEditor.utf8;
  * setRequestResponse: decrypt the response body via the bridge ("response"
  *                     channel) in the background and show plaintext JSON.
  * getResponse:        re-encrypt the (possibly edited) plaintext and return a
- *                     response with the new wire body.
+ *                     response with the new wire body; host/path go along so
+ *                     the core re-checks profile scope on this re-seal too,
+ *                     the same as the request editor and the Intruder seal
+ *                     path (parity: an edited response is not a scope-check
+ *                     blind spot).
  * On any bridge/pipeline failure the original response is passed through and a
  * reason is shown — Burp never breaks a response because of us.
  *
@@ -88,7 +92,7 @@ public class RelayHttpResponseEditor implements ExtensionProvidedHttpResponseEdi
         }
         try {
             String edited = new String(editor.getContents().getBytes(), StandardCharsets.UTF_8);
-            String wireB64 = bridge.encrypt(token, edited);
+            String wireB64 = bridge.encrypt(token, edited, hostOf(rr), pathOf(rr));
             byte[] wire = Base64.getDecoder().decode(wireB64);
             return rr.response().withBody(ByteArray.byteArray(wire));
         } catch (Exception e) {

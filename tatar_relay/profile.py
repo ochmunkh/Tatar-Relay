@@ -45,9 +45,7 @@ class Profile:
         self.name: str = data.get("name", "unnamed")
         self.raw = data
         self.schema_version: int = self._read_schema_version(data)
-        self.allow_python_hooks: bool = bool(
-            (data.get("security") or {}).get("allow_python_hooks", False)
-        )
+        self.allow_python_hooks: bool = self._read_allow_python_hooks(data)
         self.view: dict = data.get("view") or {}
         self._var_specs: Dict[str, dict] = data.get("vars") or {}
 
@@ -86,6 +84,24 @@ class Profile:
                 f"profile schema_version {ver} is newer than this build "
                 f"supports (max {SCHEMA_VERSION}); upgrade tatar-relay")
         return ver
+
+    @staticmethod
+    def _read_allow_python_hooks(data: dict) -> bool:
+        """Fail-closed: only a literal YAML boolean may enable Python hooks.
+
+        ``bool(x)`` on a non-bool is a trap here: ``bool("false")`` is True,
+        so a profile that *spells out* ``allow_python_hooks: "false"`` (a
+        quoted string, easy to write by habit or copy-paste) would silently
+        enable arbitrary-code-execution hooks instead of staying declarative-
+        only. Any non-bool value is refused rather than guessed at.
+        """
+        raw = (data.get("security") or {}).get("allow_python_hooks", False)
+        if not isinstance(raw, bool):
+            raise ProfileError(
+                "security.allow_python_hooks must be a YAML boolean (true/false), "
+                f"got {raw!r} ({type(raw).__name__}); a quoted \"false\" is not "
+                "the boolean false and would otherwise be treated as enabled")
+        return raw
 
     # -- loading ----------------------------------------------------------
     @classmethod
