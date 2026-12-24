@@ -43,3 +43,25 @@ def test_inflate_cap_enforced():
         step.forward(big, Context())
     assert e.value.category == "decode_failed"
     assert "cap" in e.value.message
+
+
+def test_inflate_truncated_stream_raises():
+    # A truncated DEFLATE stream (zlib or raw) must be a classified decode
+    # failure, not silently-accepted partial output — mirrors
+    # test_gunzip_truncated_stream_raises in tests/test_fuzz.py.
+    good = zlib.compress(b"hello world " * 200)
+    step = build_step({"inflate": {}})
+    with pytest.raises(DecryptError) as e:
+        step.forward(good[: len(good) // 2], Context())
+    assert e.value.category == "decode_failed"
+    assert "truncated" in e.value.message
+
+
+def test_inflate_raw_truncated_stream_raises():
+    co = zlib.compressobj(6, zlib.DEFLATED, -zlib.MAX_WBITS)
+    good = co.compress(b"hello world " * 200) + co.flush()
+    step = build_step({"inflate": {"raw": True}})
+    with pytest.raises(DecryptError) as e:
+        step.forward(good[: len(good) // 2], Context())
+    assert e.value.category == "decode_failed"
+    assert "truncated" in e.value.message

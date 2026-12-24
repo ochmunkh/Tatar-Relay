@@ -54,3 +54,27 @@ def test_draft_profile_json_field_and_sig():
     y = draft_profile(body, name="t")
     assert "json_field, field: \"payload\"" in y
     assert "into: mac" in y  # sign step targets the detected signature field
+
+
+def test_fingerprint_gzip_flagged_and_decoded():
+    import gzip as _gzip
+    payload = b'{"hello":"world"}' * 50
+    blob = _gzip.compress(payload)
+    fp = fingerprint(blob)
+    assert fp.gzip
+    # a valid, small gzip blob is decompressed so length/entropy reflect the
+    # plaintext, not the compressed bytes
+    assert fp.decoded_len == len(payload)
+
+
+def test_fingerprint_gzip_bomb_does_not_exhaust_memory():
+    import gzip as _gzip
+    # ~100 MiB of zeros compresses to a few KB and exceeds inspect()'s 64 MiB
+    # cap; it must not expand this past the cap just because an
+    # attacker-controlled blob says "gzip".
+    bomb = _gzip.compress(b"\x00" * (100 * 1024 * 1024))
+    fp = fingerprint(bomb)
+    assert fp.gzip
+    # capped: falls back to the still-compressed length rather than the
+    # fully-inflated one
+    assert fp.decoded_len == len(bomb)

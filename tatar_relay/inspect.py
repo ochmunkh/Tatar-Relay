@@ -14,16 +14,42 @@ from __future__ import annotations
 
 import base64
 import binascii
-import gzip
 import json
 import math
 import re
+import zlib
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 _B64_STD = re.compile(rb"^[A-Za-z0-9+/=\r\n]+$")
 _B64_URL = re.compile(rb"^[A-Za-z0-9_\-=\r\n]+$")
 _HEX_RE = re.compile(rb"^[0-9a-fA-F\r\n]+$")
+
+# inspect() runs on untrusted captured blobs, same as the gunzip transform
+# step — so its own gzip peek must be capped the same way (streaming, bounded
+# output) instead of a bare gzip.decompress(), which has no limit and would
+# let a small hostile blob expand into unbounded memory (decompression bomb).
+_INSPECT_GZIP_CAP = 64 * 1024 * 1024  # 64 MiB, same default as the gunzip step
+
+
+def _capped_gzip_decompress(data: bytes, limit: int = _INSPECT_GZIP_CAP) -> bytes:
+    """Streaming gzip decompress with an output cap; raises ValueError over it."""
+    d = zlib.decompressobj(zlib.MAX_WBITS | 16)
+    out = bytearray()
+    pending = data
+    while pending or not d.eof:
+        chunk = d.decompress(pending, 1 << 20)
+        pending = d.unconsumed_tail
+        if not chunk and not pending:
+            break
+        out += chunk
+        if len(out) > limit:
+            raise ValueError(f"gzip output exceeds cap ({limit} bytes)")
+    out += d.flush()
+    if len(out) > limit:
+        raise ValueError(f"gzip output exceeds cap ({limit} bytes)")
+    return bytes(out)
+
 
 # JSON field-name hints -> role
 _FIELD_HINTS = {
@@ -165,8 +191,12 @@ def fingerprint(data: bytes) -> Fingerprint:
     if decoded[:2] == b"\x1f\x8b":
         fp.gzip = True
         try:
-            decoded = gzip.decompress(decoded)
-        except OSError:
+            decoded = _capped_gzip_decompress(decoded)
+        except (OSError, zlib.error, ValueError):
+            # Not valid gzip, or it would decompress past the cap — inspect()
+            # only advises, so fall back to the still-compressed bytes rather
+            # than raising; a hostile/oversized blob just gets a less precise
+            # guess instead of exhausting memory.
             pass
 
     fp.decoded_len = len(decoded)

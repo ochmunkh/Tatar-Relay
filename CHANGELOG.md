@@ -31,7 +31,15 @@
   re-encrypt хийхдээ host/path дамжуулдаггүй байсан тул scope дахин
   шалгагддаггүй байв (request editor болон Intruder seal-тай parity
   алдагдсан). Одоо гурав адил host/path дамжуулж, scope-ийг дахин шалгана.
-- Нийт: **332 тест** (Python) + Java LogicTest/ExtensionLoadTest.
+- **`relay inspect`-ийн gzip decompression bomb-оос хамгаалалт.** Untrusted
+  captured blob дээр ажилладаг `inspect()` урьд нь `gzip.decompress()`-ийг
+  ямар ч хязгаарлалтгүй дуудаж байсан (`gunzip` transform step-ийн 64 MiB
+  cap-тай зөрчилдөж байв). Одоо адил streaming+cap ашиглана; cap хэтэрвэл
+  decoded bytes-аа хэвээр нь (compressed хэлбэрээр) орхиж, OOM-д хүргэхгүй.
+- **`inflate` codec: `gunzip`-тэй тэнцүү хамгаалалт.** `Inflate.forward()`
+  flush-ийн дараах cap дахин шалгалт болон бүрэн бус (truncated) DEFLATE
+  stream-ийг илрүүлэх `d.eof` шалгалтгүй байсныг `gunzip`-тэй адил болгов.
+- Нийт: **336 тест** (Python) + Java LogicTest/ExtensionLoadTest.
 
 ## [0.8.0] — 2026-11-22 · Bridge & supply-chain hardening, async Burp editors, Intruder fuzzing
 

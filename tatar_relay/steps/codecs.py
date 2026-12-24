@@ -155,6 +155,16 @@ class Inflate(Step):
                                 f"— possible decompression bomb",
                         step=self.name, direction="forward")
             out += d.flush()
+            if self.max_size and len(out) > self.max_size:
+                raise DecryptError(
+                    category="decode_failed",
+                    message=f"inflate: output exceeds cap ({self.max_size} bytes) "
+                            f"— possible decompression bomb",
+                    step=self.name, direction="forward")
+            if not d.eof:
+                raise DecryptError(category="decode_failed",
+                                   message="inflate: truncated or incomplete deflate stream",
+                                   step=self.name, direction="forward")
         except DecryptError:
             raise
         except (zlib.error, OSError) as e:
