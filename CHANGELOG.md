@@ -39,7 +39,14 @@
 - **`inflate` codec: `gunzip`-тэй тэнцүү хамгаалалт.** `Inflate.forward()`
   flush-ийн дараах cap дахин шалгалт болон бүрэн бус (truncated) DEFLATE
   stream-ийг илрүүлэх `d.eof` шалгалтгүй байсныг `gunzip`-тэй адил болгов.
-- Нийт: **336 тест** (Python) + Java LogicTest/ExtensionLoadTest.
+- **Session-key capture hook: алгоритмаар шүүж, view offset-ийг зөв тооцно.**
+  `examples/js-hooks/session_key_capture.js`-ийн WebCrypto `importKey` hook
+  өмнө нь ямар ч ≥16 байт raw key-г (HMAC, ECDSA raw point гэх мэт, AES-ийн
+  session key биш) session key мэт барьдаг байсан, мөн typed-array view-ийн
+  `byteOffset`/`byteLength`-ийг тооцдоггүй тул том buffer дотрох view
+  дамжуулахад буруу байт барих боломжтой байв. Одоо зөвхөн AES-/ChaCha20-
+  Poly1305 алгоритмыг хүлээн авч, view-ийн яг өөрийн байтыг авна.
+- Нийт: **337 тест** (Python) + Java LogicTest/ExtensionLoadTest.
 
 ## [0.8.0] — 2026-11-22 · Bridge & supply-chain hardening, async Burp editors, Intruder fuzzing
 

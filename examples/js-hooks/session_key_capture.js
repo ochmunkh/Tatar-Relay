@@ -199,15 +199,37 @@
       });
     };
 
-    /* importKey — some apps import a pre-shared AES key directly */
+    /* importKey — some apps import a pre-shared AES key directly.
+       Two things matter here: (1) only treat this as a *session key* when
+       the algorithm is actually a symmetric cipher Tatar Relay can use —
+       otherwise an HMAC key, an ECDSA raw public point, or any other
+       ≥16-byte raw import gets mistaken for a session key and silently
+       overwrites the real one; (2) keyData can be a typed-array *view* over
+       a larger ArrayBuffer (a non-zero byteOffset, or a byteLength shorter
+       than the buffer) — taking keyData.buffer directly, as before, ignores
+       that and can capture the wrong bytes (before/after the real key, or
+       extra trailing data). */
+    function isSymmetricCipherAlgo(name) {
+      name = String(name || '').toUpperCase();
+      return name.indexOf('AES-') === 0 || name === 'CHACHA20-POLY1305';
+    }
+    function rawBytesOf(keyData) {
+      if (keyData instanceof ArrayBuffer) return keyData;
+      if (ArrayBuffer.isView(keyData)) {
+        return keyData.buffer.slice(keyData.byteOffset, keyData.byteOffset + keyData.byteLength);
+      }
+      return null;
+    }
     var origImport = window.crypto.subtle.importKey.bind(window.crypto.subtle);
     window.crypto.subtle.importKey = function (format, keyData, algo, extractable, usages) {
       if (format === 'raw' && keyData) {
         try {
-          var raw = keyData instanceof ArrayBuffer ? keyData : keyData.buffer;
-          if (raw.byteLength >= (MIN_KEY_BITS / 8)) {
-            sendKey(bufferToHex(raw),
-              'WebCrypto.importKey(' + (algo && algo.name ? algo.name : '?') + ')');
+          var algoName = algo && algo.name;
+          if (isSymmetricCipherAlgo(algoName)) {
+            var raw = rawBytesOf(keyData);
+            if (raw && raw.byteLength >= (MIN_KEY_BITS / 8)) {
+              sendKey(bufferToHex(raw), 'WebCrypto.importKey(' + (algoName || '?') + ')');
+            }
           }
         } catch (_) {}
       }
