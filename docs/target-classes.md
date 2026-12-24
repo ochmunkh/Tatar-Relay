@@ -37,10 +37,20 @@ be split off before decryption.
   (see below).
 - **Transform:** `base64_decode` → `aes_decrypt` (mode TBD from the prefix
   analysis) → `as_json`.
-- **Status:** ✅ **supported (v0.5).** The body path plus per-header sub-pipelines
-  (`envelope.headers[]`) decrypt and re-encrypt together; the constant response
-  prefix is handled by `strip_prefix`. This is the broadest class — it encrypts
-  more surface than A. See `examples/full-envelope.yaml`.
+- **Status:** ✅ **supported (v0.5 engine; wired to Bridge/CLI in v0.9).** The
+  body path plus per-header sub-pipelines (`envelope.headers[]`) decrypt and
+  re-encrypt together; the constant response prefix is handled by
+  `strip_prefix`. This is the broadest class — it encrypts more surface than A.
+  See `examples/full-envelope.yaml`.
+- **v0.5 → v0.9 gap, now closed:** the engine supported this from v0.5, but
+  `BridgeService._decrypt`/`_encrypt` and the CLI's `_build_ctx` built their
+  `HttpMessage` with no `headers=` at all, so `envelope.headers[]` had nothing
+  to decrypt through the real entry points — `relay run`, `relay bridge`, and
+  the Burp extension (which talks to the same `BridgeService`) all silently
+  skipped every declared header. v0.9 adds an optional `headers` field (both
+  directions) to the decrypt/encrypt JSON-RPC calls and a `--header
+  NAME=VALUE` CLI flag, so a Class C profile's headers now actually flow
+  through Burp and the CLI, not only through a hand-built `Context` in a test.
 
 ### D. Opaque token / no app-layer crypto
 Bearer/JWT tokens, RSA-wrapped one-shots, or plain TLS-only traffic. Nothing to

@@ -46,18 +46,28 @@ never crashes.
 
 ```jsonc
 // Burp → Core  ("host"/"path" optional and additive: when "host" is
-//                present the profile's fail-closed scope is checked per request)
+//                present the profile's fail-closed scope is checked per request.
+//                "headers" is optional and additive too (v0.9): wire-form
+//                header values, for a profile's envelope.headers[]
+//                sub-pipeline — absent/omitted means "no headers", same as
+//                before v0.9)
 {"method":"decrypt","channel":"request","profile":"acme","wire":"<base64>",
  "flow_id":"a1","vars":{"session_key":"<hex>"},
- "host":"api.example.com","path":"/v2/pay"}
-// Core → Burp
-{"ok":true,"plaintext":<json>,"ctx_token":"t-9f"}
-// Burp → Core
+ "host":"api.example.com","path":"/v2/pay",
+ "headers":{"X-Meta":"<base64-ciphertext>"}}
+// Core → Burp  ("headers" present only when the profile declares a header
+//               sub-pipeline for this channel: the same names, decrypted)
+{"ok":true,"plaintext":<json>,"ctx_token":"t-9f","headers":{"X-Meta":"device=pixel"}}
+// Burp → Core  ("headers" carries EDITED plaintext values to re-encrypt;
+//               absent means "no header edits")
 {"method":"encrypt","channel":"request","plaintext":<json>,"ctx_token":"t-9f",
- "host":"api.example.com","path":"/v2/pay"}   // host/path optional, scope-checked
+ "host":"api.example.com","path":"/v2/pay",
+ "headers":{"X-Meta":"device=pixel-edited"}}
 // a ctx_token may be reused to seal many plaintexts (Burp Intruder workflow)
-// Core → Burp
-{"ok":true,"wire":"<base64>","diff":{"changed_bytes":14}}
+// Core → Burp  ("headers" present under the same condition as decrypt's
+//               reply: the re-encrypted, wire-form values to apply)
+{"ok":true,"wire":"<base64>","diff":{"changed_bytes":14},
+ "headers":{"X-Meta":"<base64-ciphertext>"}}
 ```
 
 v0.1 transport is localhost HTTP JSON (easy to debug); a Unix-domain-socket /

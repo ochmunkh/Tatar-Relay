@@ -25,16 +25,28 @@ from .profile import Profile
 from .variables import coerce_key
 
 
-def _build_ctx(profile: Profile, host: str, overrides: list, path: str = "") -> Context:
+def _build_ctx(profile: Profile, host: str, overrides: list, path: str = "",
+               channel: str = "request", headers: list | None = None) -> Context:
     if host:
         # --host was given explicitly, so authorize it fail-closed rather than
         # trusting it. The path half is only checked when --path was supplied:
         # defaulting it to "/" would reject every profile with a `paths:` regex,
         # e.g. `relay run examples/acme-bank-mobile.yaml --host api.example.com`.
         profile.authorize(host, path or None)
-    ctx = Context(request=HttpMessage(
+    hdrs = {}
+    for h in headers or []:
+        name, _, val = h.partition("=")
+        hdrs[name.strip()] = val
+    built = HttpMessage(
         host=host or (profile.scope.hosts[0] if profile.scope.hosts else ""),
-        path=path))
+        path=path, headers=hdrs)
+    # channel picks which side of the Context carries the message: a
+    # "response"-channel profile's envelope.headers[] sub-pipeline (or a
+    # header-based envelope locate / reseal) reads ctx.response, which
+    # defaults to None — building only `request` unconditionally made that
+    # crash on a None message instead of just finding nothing to do.
+    ctx = Context(request=built if channel != "response" else HttpMessage(),
+                  response=built if channel == "response" else None)
     vs = profile.new_varstore(ctx)
     for ov in overrides or []:
         name, _, val = ov.partition("=")
@@ -60,12 +72,21 @@ def cmd_run(args) -> int:
     profile = Profile.load(args.profile)
     from .engine import Engine
     eng = Engine(profile)
-    ctx = _build_ctx(profile, args.host, args.var, args.path)
+    ctx = _build_ctx(profile, args.host, args.var, args.path, args.channel, args.header)
     wire = _read(args.input)
     plain = eng.decrypt(args.channel, wire, ctx)
     out = json.dumps(plain, indent=2, ensure_ascii=False) if isinstance(plain, (dict, list)) \
         else (plain.decode("utf-8", "replace") if isinstance(plain, bytes) else str(plain))
     print(out)
+    pipe = profile.pipeline(args.channel)
+    msg = ctx.response if args.channel == "response" else ctx.request
+    if pipe is not None and pipe.header_pipes:
+        # A Class C profile just decrypted these headers in place (same
+        # ctx.*.headers dict --header fed in); show the plaintext values too,
+        # the same way --header fed in the wire-form ones.
+        print(f"\n# headers ({args.channel}):", file=sys.stderr)
+        for name, _steps in pipe.header_pipes:
+            print(f"#   {name}: {msg.header(name)!r}", file=sys.stderr)
     if args.roundtrip:
         rewire = eng.encrypt(args.channel, plain, ctx)
         ok = eng.decrypt(args.channel, rewire, ctx) == plain
@@ -81,7 +102,7 @@ def cmd_preview(args) -> int:
         raise ProfileError(
             f"profile '{profile.name}': no '{args.channel}' pipeline to preview "
             f"(this profile defines: {', '.join(profile.pipelines) or 'none'})")
-    ctx = _build_ctx(profile, args.host, args.var, args.path)
+    ctx = _build_ctx(profile, args.host, args.var, args.path, args.channel, args.header)
     ctx.channel = args.channel
     ctx.direction = "forward"
     data = pipe.envelope.locate(_read(args.input), ctx)
@@ -197,7 +218,7 @@ def cmd_validate(args) -> int:
     if args.sample:
         from .engine import Engine
         eng = Engine(profile)
-        ctx = _build_ctx(profile, args.host, args.var, args.path)
+        ctx = _build_ctx(profile, args.host, args.var, args.path, args.channel, args.header)
         sample = json.loads(_read(args.sample))
         wire = eng.encrypt(args.channel, sample, ctx)
         back = eng.decrypt(args.channel, wire, ctx)
@@ -465,6 +486,11 @@ def build_parser() -> argparse.ArgumentParser:
                         help="also check the scope's paths: regexes against this "
                              "path (default: host-only check)")
         sp.add_argument("--var", action="append", help="name=HEX (e.g. session_key=00112233…)")
+        sp.add_argument("--header", action="append", dest="header",
+                        help="NAME=VALUE, wire-form (repeatable) — feeds a Class C "
+                             "envelope.headers[] sub-pipeline, a header-based envelope "
+                             "locate, or a header-based reseal; a profile with none of "
+                             "these ignores it")
 
     r = sub.add_parser("run", help="decrypt a captured wire body")
     r.add_argument("profile"); r.add_argument("--input", "-i", required=True)

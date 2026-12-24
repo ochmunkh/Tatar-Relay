@@ -58,7 +58,39 @@
   path зөвхөн нарийвчлал тул семантик өөрчлөөгүй). Шалгасан: бүх шипдсэн
   болон локал жишээ профайл бүгд хуучин бүтэн hostname pattern
   ашигладаг (`"<host>\\.com$"` хэв маяг) тул энэ засвар эвдээгүй.
-- Нийт: **338 тест** (Python) + Java LogicTest/ExtensionLoadTest.
+- **Class C (`envelope.headers[]`) одоо Bridge/CLI-ээр бодитоор ажиллана
+  (v0.5-д engine түвшинд дэмжигдсэн ч Bridge/CLI-д хэзээ ч холбогдоогүй
+  байсан).** `BridgeService._decrypt`/`_encrypt` болон CLI-ийн `_build_ctx`
+  нь `HttpMessage`-ийг `headers=`-гүйгээр үүсгэдэг байсан тул профайлын
+  зарласан header sub-pipeline бодит Bridge/CLI/Burp замаар хэзээ ч
+  ажиллахгүй, чимээгүй алгасагддаг байв. Одоо decrypt/encrypt JSON-RPC
+  мессеж бүрт нэмэлт `headers` талбар (хоёр чиглэлд, зөвхөн профайл
+  header_pipes зарласан үед) + CLI-д `--header NAME=VALUE` flag нэмэгдсэн.
+- **Response channel дээрх header mechanism `None` дээр унадаг байсныг
+  зассан.** `Context.response` анхдагчаар `None` байдаг тул `channel:
+  response`-той профайлын header sub-pipeline (эсвэл header-based envelope
+  locate/reseal) бодит Bridge/CLI замаар ажиллахад unclassified
+  `AttributeError`-оор унадаг байв (хуучин кодоор баталгаажуулсан). Одоо
+  channel-аас хамааруулж `ctx.request`/`ctx.response`-г зөв бүтээнэ.
+- **Burp extension (`RelayHttpRequestEditor`/`RelayHttpResponseEditor`)
+  Class C header-уудыг бодитоор дамжуулдаг боллоо** — өмнө нь зөвхөн Python
+  engine/CLI түвшинд л холбогдсон байсан бол (дээрх 2 bullet) одоо Burp-ийн
+  өөрийн editor-ууд ч мөн адил: decrypt хийхдээ Burp-ийн бодит бүх
+  HTTP header-ийг bridge рүү дамжуулж (`BridgeClient.decryptBytes(...,
+  headers)`), encrypt/reseal хийхдээ bridge-ийн **шинээр нууцласан**
+  header утгыг (`EncryptResult.headers`, шинэ nonce тул wire утга бүр
+  солигддог) гарах HTTP мессеж дээр бодитоор бичиж тавьдаг боллоо
+  (`HttpRequest/HttpResponse.withUpdatedHeader`). Үүнгүйгээр body шинэ
+  ciphertext авсан ч header хуучин (resealed бус) ciphertext хэвээр үлдэж,
+  Class C профайл Burp-аар бодитоор ажиллахгүй байх байсан. `BridgeClient`-д
+  шинэ `headers`-той decrypt/decryptBytes overload, мөн `EncryptResult`
+  (wire + headers) буцаадаг `encryptFull(...)` нэмэгдсэн; Intruder seal
+  зам (`RelayHttpHandler`) өөрчлөгдөөгүй — тэнд header-editing UI байхгүй
+  тул энэ удаад хамаарахгүй. Шинэ Java тест (`LogicTest`): локал fake
+  bridge (`com.sun.net.httpserver.HttpServer`) ашиглан decrypt request-д
+  headers object илгээгдэж байгааг, мөн decrypt/encrypt хариунаас
+  headers зөв parse хийгдэж байгааг баталгаажуулсан.
+- Нийт: **344 тест** (Python) + Java LogicTest (22) /ExtensionLoadTest (10).
 
 ## [0.8.0] — 2026-11-22 · Bridge & supply-chain hardening, async Burp editors, Intruder fuzzing
 

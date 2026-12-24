@@ -11,7 +11,9 @@ import burp.api.montoya.ui.editor.extension.ExtensionProvidedHttpResponseEditor;
 import java.awt.Component;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Map;
 
+import static relay.RelayHttpRequestEditor.headersOf;
 import static relay.RelayHttpRequestEditor.hostOf;
 import static relay.RelayHttpRequestEditor.pathOf;
 import static relay.RelayHttpRequestEditor.utf8;
@@ -70,7 +72,9 @@ public class RelayHttpResponseEditor implements ExtensionProvidedHttpResponseEdi
         final String host = hostOf(requestResponse);
         final String path = pathOf(requestResponse);
 
-        async.submit(() -> bridge.decryptBytes(profile, "response", wire, host, path), r -> {
+        final Map<String, String> headers = headersOf(requestResponse.response().headers());
+
+        async.submit(() -> bridge.decryptBytes(profile, "response", wire, host, path, headers), r -> {
             if (r.error == null) {
                 ctxToken = r.ctxToken;
                 editor.setContents(utf8(r.plaintextText));
@@ -92,9 +96,17 @@ public class RelayHttpResponseEditor implements ExtensionProvidedHttpResponseEdi
         }
         try {
             String edited = new String(editor.getContents().getBytes(), StandardCharsets.UTF_8);
-            String wireB64 = bridge.encrypt(token, edited, hostOf(rr), pathOf(rr));
-            byte[] wire = Base64.getDecoder().decode(wireB64);
-            return rr.response().withBody(ByteArray.byteArray(wire));
+            BridgeClient.EncryptResult er = bridge.encryptFull(token, edited, hostOf(rr), pathOf(rr));
+            byte[] wire = Base64.getDecoder().decode(er.wireBase64);
+            HttpResponse out = rr.response().withBody(ByteArray.byteArray(wire));
+            // Class C: write the freshly resealed header ciphertexts back onto
+            // the outgoing response (parity with the request editor above).
+            if (er.headers != null) {
+                for (Map.Entry<String, String> e : er.headers.entrySet()) {
+                    out = out.withUpdatedHeader(e.getKey(), e.getValue());
+                }
+            }
+            return out;
         } catch (Exception e) {
             api.logging().logToError("[tatar-relay] response re-encrypt failed, sending original: " + e.getMessage());
             return rr.response();

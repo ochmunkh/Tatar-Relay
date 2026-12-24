@@ -2,6 +2,7 @@ package relay;
 
 import burp.api.montoya.MontoyaApi;
 import burp.api.montoya.core.ByteArray;
+import burp.api.montoya.http.message.HttpHeader;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.ui.Selection;
@@ -11,6 +12,8 @@ import burp.api.montoya.ui.editor.extension.ExtensionProvidedHttpRequestEditor;
 import java.awt.Component;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * The "Tatar Relay" tab shown in Repeater / message editors.
@@ -62,7 +65,9 @@ public class RelayHttpRequestEditor implements ExtensionProvidedHttpRequestEdito
         final String host = hostOf(requestResponse);
         final String path = pathOf(requestResponse);
 
-        async.submit(() -> bridge.decryptBytes(profile, "request", wire, host, path), r -> {
+        final Map<String, String> headers = headersOf(requestResponse.request().headers());
+
+        async.submit(() -> bridge.decryptBytes(profile, "request", wire, host, path, headers), r -> {
             if (r.error == null) {
                 ctxToken = r.ctxToken;
                 editor.setContents(utf8(r.plaintextText));
@@ -86,9 +91,18 @@ public class RelayHttpRequestEditor implements ExtensionProvidedHttpRequestEdito
         }
         try {
             String edited = new String(editor.getContents().getBytes(), StandardCharsets.UTF_8);
-            String wireB64 = bridge.encrypt(token, edited, hostOf(rr), pathOf(rr));
-            byte[] wire = Base64.getDecoder().decode(wireB64);
-            return rr.request().withBody(ByteArray.byteArray(wire));
+            BridgeClient.EncryptResult er = bridge.encryptFull(token, edited, hostOf(rr), pathOf(rr));
+            byte[] wire = Base64.getDecoder().decode(er.wireBase64);
+            HttpRequest out = rr.request().withBody(ByteArray.byteArray(wire));
+            // Class C: the header ciphertexts the bridge just resealed (fresh
+            // nonce per reseal) must replace the stale ones Burp still has, or
+            // the outgoing message would pair a new body with an old header.
+            if (er.headers != null) {
+                for (Map.Entry<String, String> e : er.headers.entrySet()) {
+                    out = out.withUpdatedHeader(e.getKey(), e.getValue());
+                }
+            }
+            return out;
         } catch (Exception e) {
             api.logging().logToError("[tatar-relay] re-encrypt failed, sending original: " + e.getMessage());
             return rr.request();
@@ -137,5 +151,14 @@ public class RelayHttpRequestEditor implements ExtensionProvidedHttpRequestEdito
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Every header on the message, by name — handed to the bridge so a Class C
+     *  profile's header pipeline has wire-form ciphertext to decrypt from. A
+     *  profile without header_pipes for this channel simply ignores the map. */
+    static Map<String, String> headersOf(java.util.List<HttpHeader> headers) {
+        Map<String, String> m = new LinkedHashMap<>();
+        for (HttpHeader h : headers) m.put(h.name(), h.value());
+        return m;
     }
 }

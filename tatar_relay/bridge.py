@@ -261,9 +261,21 @@ class BridgeService:
         path = msg.get("path") or None
         if host:
             profile.authorize(host, path)
-        ctx = Context(request=HttpMessage(
-            host=host or (profile.scope.hosts[0] if profile.scope.hosts else ""),
-            path=path or ""))
+        # Contract #5, additive: an optional "headers" dict carries the real
+        # message's wire-form headers. Without this, a profile's
+        # envelope.headers[] sub-pipeline (Class C) — and any header-based
+        # envelope locate or reseal — had nothing to read: the request/
+        # response HttpMessage was always built with headers={}, so those
+        # mechanisms could never activate through the bridge, no matter what
+        # the profile declared. channel picks which side of the Context gets
+        # built (Context.response defaults to None; building only `request`
+        # unconditionally made a "response"-channel header mechanism crash on
+        # a None message instead of just doing nothing).
+        headers_in = dict(msg.get("headers") or {})
+        built = HttpMessage(host=host or (profile.scope.hosts[0] if profile.scope.hosts else ""),
+                             path=path or "", headers=headers_in)
+        ctx = Context(request=built if channel != "response" else HttpMessage(),
+                       response=built if channel == "response" else None)
         vs = profile.new_varstore(ctx)
         merged = {**self.default_vars, **self.captured_vars, **(msg.get("vars") or {})}
         for k, v in merged.items():
@@ -275,7 +287,14 @@ class BridgeService:
         wire = base64.b64decode(msg["wire"])
         plain = eng.decrypt(channel, wire, ctx)
         token = self._remember((ctx, eng, channel, wire))
-        return {"ok": True, "plaintext": plain, "ctx_token": token}
+        out = {"ok": True, "plaintext": plain, "ctx_token": token}
+        pipe = profile.pipeline(channel)
+        if pipe is not None and pipe.header_pipes:
+            # Only surface "headers" when the profile actually declares a
+            # header sub-pipeline for this channel — keeps the response shape
+            # unchanged for every profile that doesn't use Class C.
+            out["headers"] = dict(built.headers)
+        return out
 
     def _remember(self, entry: tuple) -> str:
         """Store a flow for a later encrypt(); evict the oldest past max_ctx."""
@@ -298,9 +317,25 @@ class BridgeService:
         host = msg.get("host") or ""
         if host:
             eng.profile.authorize(host, msg.get("path") or None)
+        msg_obj = ctx.response if channel == "response" else ctx.request
+        # Contract #5, additive: an optional "headers" dict carries the
+        # caller's EDITED plaintext header values. The header sub-pipeline's
+        # backward pass (ChannelPipeline._encrypt_headers) re-encrypts
+        # whatever is currently on the message — so an edited value has to be
+        # written there first, exactly like editing the plaintext body before
+        # calling encrypt.
+        for name, value in (msg.get("headers") or {}).items():
+            msg_obj.set_header(name, value)
         wire = eng.encrypt(channel, msg["plaintext"], ctx)
-        return {"ok": True, "wire": base64.b64encode(wire).decode("ascii"),
-                "diff": {"changed_bytes": _byte_diff(orig, wire), "out_len": len(wire)}}
+        out = {"ok": True, "wire": base64.b64encode(wire).decode("ascii"),
+               "diff": {"changed_bytes": _byte_diff(orig, wire), "out_len": len(wire)}}
+        pipe = eng.profile.pipeline(channel)
+        if pipe is not None and pipe.header_pipes:
+            # The header sub-pipeline just rewrote these in place to their
+            # re-encrypted wire form — hand them back so the caller can apply
+            # them onto the actual outgoing headers.
+            out["headers"] = dict(msg_obj.headers)
+        return out
 
 
 def _byte_diff(a: bytes, b: bytes) -> int:

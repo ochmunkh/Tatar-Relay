@@ -1,5 +1,13 @@
 package relay;
 
+import com.sun.net.httpserver.HttpServer;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -30,6 +38,7 @@ public final class LogicTest {
         sealPreviewNeutralisesHostileText();
         bridgeSecondsParsing();
         bridgePrettyKeepsAngleBrackets();
+        bridgeClientSendsAndReceivesClassCHeaders();
 
         if (failures > 0) {
             System.out.println("\nRESULT  " + failures + " check(s) failed");
@@ -149,6 +158,63 @@ public final class LogicTest {
         String out = BridgeClient.pretty(o);
         check("pretty JSON does not \\u-escape a payload (HTML escaping off)",
                 out.contains("<script>") && !out.contains("\\u003c"));
+    }
+
+    // ---- BridgeClient <-> bridge wire contract (Class C headers) ----------
+
+    /** A minimal fake bridge: echoes back whatever "headers" it was sent on
+     *  decrypt (prefixed, so a correct round trip is unmistakable), and on
+     *  encrypt returns a fixed re-encrypted header map — standing in for the
+     *  real Python bridge so this exercises only BridgeClient's own request
+     *  serialisation / response parsing, not the full stack. */
+    private static void bridgeClientSendsAndReceivesClassCHeaders() throws Exception {
+        AtomicReference<String> lastRequestBody = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            byte[] reqBytes = exchange.getRequestBody().readAllBytes();
+            String reqBody = new String(reqBytes, StandardCharsets.UTF_8);
+            lastRequestBody.set(reqBody);
+            String resp;
+            if (reqBody.contains("\"method\":\"decrypt\"")) {
+                resp = "{\"ok\":true,\"plaintext\":{\"a\":1},\"ctx_token\":\""
+                        + "0123456789abcdef0123456789abcdef\","
+                        + "\"headers\":{\"X-Meta\":\"decrypted-meta\"}}";
+            } else {
+                resp = "{\"ok\":true,\"wire\":\"d2lyZQ==\","
+                        + "\"headers\":{\"X-Meta\":\"resealed-meta\"}}";
+            }
+            byte[] respBytes = resp.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, respBytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(respBytes);
+            }
+        });
+        server.start();
+        try {
+            BridgeClient bridge = new BridgeClient(
+                    "http://127.0.0.1:" + server.getAddress().getPort() + "/");
+
+            Map<String, String> sentHeaders = new LinkedHashMap<>();
+            sentHeaders.put("X-Meta", "cGxhaW50ZXh0"); // wire-form (ciphertext) in
+            BridgeClient.DecryptResult dr = bridge.decrypt(
+                    "p", "request", "d2lyZQ==", "api.example.com", "/x", sentHeaders);
+            check("decrypt request carries the headers object",
+                    lastRequestBody.get().contains("\"headers\":{\"X-Meta\":\"cGxhaW50ZXh0\"}"));
+            check("decrypt result exposes the decrypted header value",
+                    dr.error == null && "decrypted-meta".equals(
+                            dr.headers == null ? null : dr.headers.get("X-Meta")));
+
+            BridgeClient.EncryptResult er = bridge.encryptFull(dr.ctxToken, "{\"a\":1}", "api.example.com", "/x");
+            check("encrypt result exposes the resealed header value",
+                    "resealed-meta".equals(er.headers == null ? null : er.headers.get("X-Meta")));
+            check("encrypt(...) convenience form still returns just the wire body",
+                    "wire".equals(new String(java.util.Base64.getDecoder().decode(
+                            bridge.encrypt(dr.ctxToken, "{\"a\":1}", "api.example.com", "/x")),
+                            StandardCharsets.UTF_8)));
+        } finally {
+            server.stop(0);
+        }
     }
 
     // ---- helpers ----------------------------------------------------------

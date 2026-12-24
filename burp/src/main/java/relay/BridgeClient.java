@@ -12,6 +12,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * JSON-RPC client for the local Tatar Relay bridge (Frozen Contract #5).
@@ -75,6 +77,17 @@ public class BridgeClient {
         public String plaintextText;   // pretty JSON, or null on error
         public String ctxToken;
         public String error;           // null on success
+        /** Class C only: decrypted plaintext header values, keyed by header
+         *  name. Null for a profile with no header_pipes on this channel —
+         *  callers that never look at this field see no behaviour change. */
+        public Map<String, String> headers;
+    }
+
+    /** Result of a reseal: the new wire body, plus (Class C only) the
+     *  re-encrypted header values to write back onto the outgoing message. */
+    public static final class EncryptResult {
+        public String wireBase64;
+        public Map<String, String> headers;   // null when the profile has none
     }
 
     private JsonObject post(JsonObject req, Duration timeout) throws Exception {
@@ -90,7 +103,7 @@ public class BridgeClient {
     }
 
     public DecryptResult decrypt(String profile, String channel, String wireBase64) {
-        return decrypt(profile, channel, wireBase64, null, null);
+        return decrypt(profile, channel, wireBase64, null, null, null);
     }
 
     /** Decrypt the exact bytes of a message body. Use this rather than going
@@ -98,7 +111,15 @@ public class BridgeClient {
      *  otherwise be altered before it ever reached the bridge. */
     public DecryptResult decryptBytes(String profile, String channel, byte[] wire,
                                       String host, String path) {
-        return decrypt(profile, channel, Base64.getEncoder().encodeToString(wire), host, path);
+        return decryptBytes(profile, channel, wire, host, path, null);
+    }
+
+    /** As above, additionally carrying the message's wire-form headers (Class C):
+     *  the bridge reads only the names a Class C profile declares and ignores
+     *  the rest, so it is safe to pass every header on the message. */
+    public DecryptResult decryptBytes(String profile, String channel, byte[] wire,
+                                      String host, String path, Map<String, String> headers) {
+        return decrypt(profile, channel, Base64.getEncoder().encodeToString(wire), host, path, headers);
     }
 
     /** As above, but also tells the core WHERE the flow is going so the profile's
@@ -107,6 +128,14 @@ public class BridgeClient {
      *  then behaves exactly as before rather than refusing the flow. */
     public DecryptResult decrypt(String profile, String channel, String wireBase64,
                                  String host, String path) {
+        return decrypt(profile, channel, wireBase64, host, path, null);
+    }
+
+    /** Full form: also carries wire-form headers in (Class C) and, when the
+     *  profile declares a header pipeline for this channel, the decrypted
+     *  plaintext header values come back on {@link DecryptResult#headers}. */
+    public DecryptResult decrypt(String profile, String channel, String wireBase64,
+                                 String host, String path, Map<String, String> headers) {
         DecryptResult dr = new DecryptResult();
         try {
             JsonObject req = new JsonObject();
@@ -116,11 +145,24 @@ public class BridgeClient {
             req.addProperty("wire", wireBase64);
             if (host != null && !host.isEmpty()) req.addProperty("host", host);
             if (path != null && !path.isEmpty()) req.addProperty("path", path);
+            if (headers != null && !headers.isEmpty()) {
+                JsonObject h = new JsonObject();
+                for (Map.Entry<String, String> e : headers.entrySet()) {
+                    h.addProperty(e.getKey(), e.getValue());
+                }
+                req.add("headers", h);
+            }
             req.addProperty("flow_id", Long.toHexString(System.nanoTime()));
             JsonObject out = post(req, decryptTimeout);
             if (out.has("ok") && out.get("ok").getAsBoolean()) {
                 dr.plaintextText = pretty(out.get("plaintext"));
                 dr.ctxToken = out.get("ctx_token").getAsString();
+                if (out.has("headers")) {
+                    Map<String, String> hdrs = new LinkedHashMap<>();
+                    JsonObject ho = out.getAsJsonObject("headers");
+                    for (String name : ho.keySet()) hdrs.put(name, ho.get(name).getAsString());
+                    dr.headers = hdrs;
+                }
             } else {
                 dr.error = out.has("error") ? out.get("error").toString() : "unknown error";
             }
@@ -137,8 +179,22 @@ public class BridgeClient {
 
     /** Seal plaintext with the context of an earlier decrypt. A ctx_token may be
      *  reused to seal many plaintexts (the Intruder workflow); when host/path
-     *  are given the core re-checks the profile's scope for them. */
+     *  are given the core re-checks the profile's scope for them.
+     *
+     *  This convenience form drops any re-encrypted Class C header values the
+     *  bridge returns — fine for callers (Intruder seal) that only ever touch
+     *  the body. A caller that must write those headers back onto the outgoing
+     *  message (the Repeater editors) uses {@link #encryptFull} instead. */
     public String encrypt(String ctxToken, String plaintextText, String host, String path)
+            throws Exception {
+        return encryptFull(ctxToken, plaintextText, host, path).wireBase64;
+    }
+
+    /** Full form of {@link #encrypt}: also returns the re-encrypted Class C
+     *  header values (present only when the profile declares a header pipeline
+     *  for this channel), so the caller can write them back onto the outgoing
+     *  request/response alongside the new wire body. */
+    public EncryptResult encryptFull(String ctxToken, String plaintextText, String host, String path)
             throws Exception {
         JsonObject req = new JsonObject();
         req.addProperty("method", "encrypt");
@@ -148,7 +204,15 @@ public class BridgeClient {
         if (path != null && !path.isEmpty()) req.addProperty("path", path);
         JsonObject out = post(req, encryptTimeout);
         if (out.has("ok") && out.get("ok").getAsBoolean()) {
-            return out.get("wire").getAsString();
+            EncryptResult er = new EncryptResult();
+            er.wireBase64 = out.get("wire").getAsString();
+            if (out.has("headers")) {
+                Map<String, String> hdrs = new LinkedHashMap<>();
+                JsonObject ho = out.getAsJsonObject("headers");
+                for (String name : ho.keySet()) hdrs.put(name, ho.get(name).getAsString());
+                er.headers = hdrs;
+            }
+            return er;
         }
         throw new RuntimeException(out.has("error") ? out.get("error").toString() : "encrypt failed");
     }
