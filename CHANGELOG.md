@@ -46,7 +46,19 @@
   `byteOffset`/`byteLength`-ийг тооцдоггүй тул том buffer дотрох view
   дамжуулахад буруу байт барих боломжтой байв. Одоо зөвхөн AES-/ChaCha20-
   Poly1305 алгоритмыг хүлээн авч, view-ийн яг өөрийн байтыг авна.
-- Нийт: **337 тест** (Python) + Java LogicTest/ExtensionLoadTest.
+- **`scope.hosts` regex одоо бүтэн hostname-тэй л таарна (scope bypass).**
+  `Scope.matches_host` өмнө нь `re.search` ашигладаг байсан тул pattern нь
+  host-ийн АЛЬ НЭГ хэсэгт олдвол л хангалттай байв. Жишээ нь, бүх жишээ
+  профайлын хэрэглэдэг хэлбэр `"api\\.example\\.com$"` (зөвхөн төгсгөлд
+  anchor-той) нь `evilapi.example.com` мэт host-той ч таарч, scope-ийг
+  тойрох боломжтой байсан. Одоо `re.fullmatch` ашигладаг тул pattern нь
+  host-ийн БҮХЭЛ утгыг тайлбарлах ёстой; олон subdomain зөвшөөрөх бол
+  `.*\\.example\\.com` мэт тодорхой бичнэ. `scope.paths` хэвээрээ
+  prefix/substring хэлбэрээр ажиллана (host бол жинхэнэ зөвшөөрлийн хил,
+  path зөвхөн нарийвчлал тул семантик өөрчлөөгүй). Шалгасан: бүх шипдсэн
+  болон локал жишээ профайл бүгд хуучин бүтэн hostname pattern
+  ашигладаг (`"<host>\\.com$"` хэв маяг) тул энэ засвар эвдээгүй.
+- Нийт: **338 тест** (Python) + Java LogicTest/ExtensionLoadTest.
 
 ## [0.8.0] — 2026-11-22 · Bridge & supply-chain hardening, async Burp editors, Intruder fuzzing
 

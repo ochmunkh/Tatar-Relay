@@ -111,6 +111,30 @@ def test_authorize_host_only_vs_host_and_path():
         p.authorize("api.example.com", "/admin")
 
 
+def test_host_pattern_is_anchored_not_a_substring_search():
+    """A hosts regex describes the whole hostname, not "found anywhere in it".
+
+    PROFILE's pattern is end-anchored only ("api\\.example\\.com$" — the same
+    shape every shipped example uses), the way a profile author naturally
+    writes "this is the host I mean" without thinking about re.search vs.
+    re.fullmatch. Before matching was anchored on both ends internally, such
+    a pattern also matched "evilapi.example.com": re.search doesn't require
+    the match to start at position 0, so a pattern that is merely *contained*
+    in a longer hostname used to pass. A trailing "." + extra labels
+    ("api.example.com.attacker.net") was already refused even before this
+    fix, because the pattern's own "$" ties it to the end of the whole
+    string — kept here as a still-refused sanity check, not as evidence of
+    a second bug.
+    """
+    p = Profile.loads(PROFILE)
+    with pytest.raises(ScopeViolation):
+        p.authorize("evilapi.example.com")
+    with pytest.raises(ScopeViolation):
+        p.authorize("api.example.com.attacker.net")
+    # the legitimate host still works
+    p.authorize("api.example.com")
+
+
 def test_shipped_examples_authorize_host_only():
     """Regression guard: `relay run <example> --host api.example.com` must work."""
     for name in ("acme-bank-mobile", "full-envelope", "evp-aes-passphrase"):

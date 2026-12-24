@@ -24,7 +24,7 @@ pip install -e ".[dev]"
 name: my-api
 scope:
   hosts:
-    - "api\\.example\\.com"  # зөвшөөрөгдсөн host (regex)
+    - "api\\.example\\.com"  # зөвшөөрөгдсөн host (бүтэн нэрийг regex-ээр тайлбарлана — доороос үз)
 
 request:
   envelope:
@@ -125,9 +125,16 @@ Outgoing wire bytes
 name: my-profile          # нэр (log-д харагдана)
 
 scope:
-  hosts:                  # regex жагсаалт — ЗААВАЛ, хоосон бол ачаалахгүй
+  hosts:                  # regex жагсаалт — ЗААВАЛ, хоосон бол ачаалахгүй.
+                          # БҮТЭН host-той тулгана (re.fullmatch), substring
+                          # биш — "api\\.example\\.com" гэж бичвэл яг
+                          # "api.example.com"-той л таарна, "evilapi.example.com"
+                          # эсвэл "api.example.com.attacker.net"-тэй биш. Олон
+                          # subdomain зөвшөөрөх бол тодорхой бич: ".*\\.example\\.com"
     - "api\\.example\\.com"
-  paths:                  # заавал биш; байвал regex шүүлтүүр
+  paths:                  # заавал биш; байвал regex шүүлтүүр (prefix хэлбэрээр,
+                          # substring хайлт — "^/v2/" гэвэл "/v2/"-ээр эхэлсэн
+                          # ямар ч path таарна)
     - "^/v2/payment"
 
 # ── Хувьсагч тодорхойлол ───────────────────────────────────────────────────

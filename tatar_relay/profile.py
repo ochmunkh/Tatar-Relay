@@ -32,9 +32,27 @@ class Scope:
     paths: List[str] = field(default_factory=list)
 
     def matches_host(self, host: str) -> bool:
-        return any(re.search(h, host) for h in self.hosts)
+        # Anchored on purpose: this is the actual trust boundary (which
+        # target this profile is authorized to touch at all), so a pattern
+        # must describe the *whole* hostname. `re.search` would also accept
+        # a pattern found anywhere inside a longer string — a hosts entry
+        # written as "api\\.example\\.com$" (end-anchored only, the shape
+        # every shipped example uses) would then also match
+        # "evilapi.example.com", since re.search doesn't require the match
+        # to start at position 0. `re.fullmatch` requires the pattern to
+        # consume the entire string, closing that gap, while still allowing
+        # the documented "hosts: is a regex list" contract — a profile that
+        # wants to match several subdomains writes that explicitly (e.g.
+        # ".*\\.example\\.com") instead of relying on implicit substring
+        # matching.
+        return any(re.fullmatch(h, host) for h in self.hosts)
 
     def matches(self, host: str, path: str) -> bool:
+        # Paths stay substring/prefix-style (re.search) intentionally: every
+        # shipped profile writes a path pattern as a prefix (e.g. "^/v2/")
+        # meaning "anything under this path", not a full literal path, and
+        # the host check above is the actual authorization boundary — paths
+        # only narrow within an already-authorized host.
         path_ok = (not self.paths) or any(re.search(p, path) for p in self.paths)
         return self.matches_host(host) and path_ok
 
