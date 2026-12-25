@@ -164,7 +164,7 @@ from .context import Context, HttpMessage
 from .engine import Engine
 from .errors import RelayError, DecryptError
 from .profile import Profile
-from .variables import coerce_key
+from .variables import VarStore, coerce_key
 
 
 class BridgeService:
@@ -187,6 +187,14 @@ class BridgeService:
         # captured_vars: populated by the JS capture hook at runtime (v0.3).
         # These override default_vars but are overridden by per-message "vars".
         self.captured_vars: Dict[str, str] = {}
+        # extracted_vars: populated by Profile.feed() when a decrypted message
+        # matches a declared `extraction` var (e.g. a session key that arrives
+        # in a login response's own decrypted body, for a LATER request's
+        # decrypt/encrypt to use) — see _feed(). Keyed by profile name, since
+        # several profiles can be loaded at once. Unlike captured_vars these
+        # are already the right Python type (feed()'s transform already ran),
+        # so they are applied to a VarStore directly, not through coerce_key.
+        self.extracted_vars: Dict[str, Dict[str, object]] = {}
         # ctx_token -> (ctx, engine, channel, orig_wire); bounded LRU.
         self._ctx: "OrderedDict[str, tuple]" = OrderedDict()
         self.max_ctx = max(1, int(max_ctx))
@@ -277,10 +285,19 @@ class BridgeService:
         ctx = Context(request=built if channel != "response" else HttpMessage(),
                        response=built if channel == "response" else None)
         vs = profile.new_varstore(ctx)
-        merged = {**self.default_vars, **self.captured_vars, **(msg.get("vars") or {})}
+        merged = {**self.default_vars, **self.captured_vars}
         for k, v in merged.items():
             # var values default to HEX (session keys); prefix str:/b64:/hex:
             # to pass a passphrase (e.g. an ecode) or other encodings.
+            vs.set(k, coerce_key(v, f"var {k!r}", bare="hex"))
+        # extracted_vars (Profile.feed(), see _feed()) are already the right
+        # Python type — feed()'s own transform already ran — so they are set
+        # directly rather than through coerce_key, which would double-encode
+        # e.g. an already-decoded session key. Applied after default/captured
+        # but before an explicit per-message "vars", which always wins.
+        for k, v in self.extracted_vars.get(profile.name, {}).items():
+            vs.set(k, v)
+        for k, v in (msg.get("vars") or {}).items():
             vs.set(k, coerce_key(v, f"var {k!r}", bare="hex"))
         ctx.vars = vs
         eng = Engine(profile)
@@ -294,7 +311,58 @@ class BridgeService:
             # header sub-pipeline for this channel — keeps the response shape
             # unchanged for every profile that doesn't use Class C.
             out["headers"] = dict(built.headers)
+        self._feed(profile, built, channel, plain)
         return out
+
+    def _feed(self, profile: Profile, built: HttpMessage, channel: str, plain) -> None:
+        """Let a profile's `extraction` vars (Contract #1, Profile.feed())
+        observe this decrypt's result — the session-key-auto-capture
+        mechanism that already existed for the mitmproxy frontend
+        (frontends/mitmproxy_addon.py), now also wired into the Bridge/Burp
+        path. A session key that arrives in a login response's own decrypted
+        JSON body (e.g. `{"sessionKey": "..."}` ) is picked up automatically,
+        so a later decrypt/encrypt on this profile sees it without the
+        operator copying it out of the editor and passing it back with
+        --var/captured_vars by hand.
+
+        The extraction source here is the DECRYPTED plaintext of THIS
+        channel, not the raw wire body mitmproxy_addon.py reads — the bridge
+        has no independent view of undecrypted traffic outside a decrypt
+        call. A handshake response that is not itself encrypted under this
+        profile's pipeline is not fed this way; declare it with its own
+        (possibly trivial, `envelope.locate: [ { in: none } ]`) pipeline so
+        it goes through decrypt and becomes feedable, or use the mitmproxy
+        frontend for a passive, always-on observer.
+
+        A cheap no-op when the profile has no `vars:` at all, or none of them
+        are `from: extraction` for this channel/path — Profile.feed() already
+        checks that before doing any work.
+        """
+        if not profile._var_specs:
+            return
+        if isinstance(plain, (bytes, bytearray)):
+            body = bytes(plain)
+        elif isinstance(plain, str):
+            body = plain.encode("utf-8")
+        else:
+            try:
+                body = json.dumps(plain, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            except (TypeError, ValueError):
+                return  # not JSON-serializable plaintext -> nothing extraction can read
+        msg_for_feed = HttpMessage(path=built.path, headers=dict(built.headers), body=body)
+        tmp = VarStore()
+        try:
+            profile.feed(msg_for_feed, channel, tmp)
+        except DecryptError as e:
+            # Forward-looking only (feeds a LATER call); the decrypt this
+            # message was actually for already succeeded, so this is a
+            # warning, never a reason to fail the response the operator is
+            # looking at right now.
+            print(f"[tatar-relay] extraction warning ({profile.name}): {e}")
+            return
+        extracted = tmp.as_dict()
+        if extracted:
+            self.extracted_vars.setdefault(profile.name, {}).update(extracted)
 
     def _remember(self, entry: tuple) -> str:
         """Store a flow for a later encrypt(); evict the oldest past max_ctx."""

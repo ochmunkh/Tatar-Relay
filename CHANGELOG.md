@@ -118,7 +118,25 @@
   engine+bridge хоёр түвшинд), хуучин кодын эсрэг тулгаж баталгаажуулсан
   (5/6 хуучин кодоор унасан, зөвхөн "regex хэвээрээ fail-closed" гэсэн
   өөрчлөгдөөгүй зан төлөвийг шалгасан тест хоёр талдаа pass).
-- Нийт: **353 тест** (Python) + Java LogicTest (22) /ExtensionLoadTest (10).
+- **Session key автомат extract — `Profile.feed()`-ийг Bridge/Burp замд холбосон.**
+  Extraction var (`vars: { x: { from: extraction, ... } }`) механизм өмнө нь зөвхөн
+  `frontends/mitmproxy_addon.py` (v0.1 reference frontend)-д л холбогдсон байсан бол
+  `tatar_relay/bridge.py`-ийн `BridgeService` (Burp/`relay bridge`-ийн бодитоор ашигладаг
+  зам) үүнийг огт дуудахгүй байв — тиймээс session/login key шиг нэг channel дээр
+  (жишээ нь auth хариунаас) гарч ирээд өөр channel дээр (жишээ нь дараагийн request)
+  хэрэглэгдэх ёстой утгыг оператор гараар хуулж `--var`/captured_vars-аар дамжуулах
+  шаардлагатай байв. Одоо `BridgeService._decrypt()` амжилттай decrypt бүрийн дараа
+  (wire биш, **decrypt хийгдсэн plaintext**-ээс) `profile.feed(...)`-ийг дуудаж,
+  гарсан утгыг `self.extracted_vars[profile.name]`-д хадгална; дараагийн ямар ч decrypt
+  дуудлага (ижил профайл дээр) энэ утгыг template variable болгон автоматаар авна.
+  Нэг message дотор илэрхий өгсөн `vars` үргэлж хамгийн өндөр приоритеттэй хэвээр —
+  extracted утгыг overrides хийнэ. Profile-д `vars:` declaration огт байхгүй бол
+  алхам бүрэн no-op (өмнөх зан төлөвт өөрчлөлт гарахгүй). 4 шинэ тест
+  (`tests/test_bridge_feed.py`, бодит `BridgeService.handle()`-ээр, хоёр тусдаа
+  decrypt дуудлага хооронд утга дамжиж байгааг баталгаажуулдаг), хуучин кодын
+  эсрэг тулгаж баталгаажуулсан (3/4 хуучин кодоор унасан — `extracted_vars` гэдэг
+  attribute өөрөө байхгүй байсан тул `AttributeError`).
+- Нийт: **357 тест** (Python) + Java LogicTest (22) /ExtensionLoadTest (10).
 
 ## [0.8.0] — 2026-11-22 · Bridge & supply-chain hardening, async Burp editors, Intruder fuzzing
 

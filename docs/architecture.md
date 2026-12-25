@@ -344,6 +344,8 @@ vars:
 
 `Profile.feed(message, source, vs)` дуудагдахад автоматаар утга татна.
 
+**Bridge/Burp-той холбогдсон байдал (v0.9):** энэ `feed()` нь `frontends/mitmproxy_addon.py`-д удаан хугацаанд зөвхөн холбогдсон байсан бол одоо `tatar_relay/bridge.py`-ийн `BridgeService` дотор ч автоматаар дуудагдана. `source: response` зэрэгцсэн channel-ийн decrypt амжилттай болох бүрд, тухайн decrypt-ийн **(wire биш, decrypt-ийн гарсан) plaintext**-ээс extraction var-уудыг татаж, `BridgeService.extracted_vars[profile.name]`-д хадгална. Дараа нь ижил профайл дээрх ДАРААГИЙН аливаа decrypt дуудлага (жишээ нь өөр request channel) энэ утгыг автоматаар `${session_key}` мэт template variable-аараа ашиглана — операторын гараар `--var`/`captured_vars`-аар дамжуулах шаардлагагүй болно. Нэг message дотор илэрхий өгөгдсөн `vars` үргэлж хамгийн өндөр приоритеттэй хэвээр (extracted утгыг overrides хийнэ). Profile-ийн `vars:` declaration байхгүй бол энэ алхам зүгээр үл хэрэгсэнэ (no-op), өөрчлөлт гарахгүй. Анхаарах зүйл: extraction энд зөвхөн тухайн channel-ийн **decrypt хийгдсэн** plaintext-ээс л уншина — профайлын өөрийнх нь pipeline-аар дамжаагүй (жишээ нь өөр системийн encrypt хийгдээгүй handshake) хариу үүгээр feed хийгдэхгүй; ийм тохиолдолд тухайн хариуг (бүр `{in: none}`/identity шиг хялбар ч гэсэн) өөрийн channel-аар decrypt хийлгэх нь зөв арга, эсвэл passive ажиглалтад mitmproxy frontend-ийг ашиглаарай.
+
 ---
 
 ## 6. Аюулгүй Байдлын Хамгаалалт
