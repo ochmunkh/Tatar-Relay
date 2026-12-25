@@ -118,6 +118,22 @@ relay capture --port 9091
 
 ---
 
+## Security notes
+
+- **`deriveKey` always forces `extractable: true`**, regardless of what the
+  page itself asked for (see the comment at `session_key_capture.js`'s
+  `deriveKey` wrapper). This is deliberate: the hook has to `exportKey` the
+  derived AES key to read its raw bytes, and a key the page marked
+  non-extractable cannot be exported. The side effect is that a page relying
+  on `extractable: false` as a defense — e.g. to stop its *own* script from
+  ever reading the raw key out, as a mitigation against XSS exfiltrating it —
+  loses that property for the lifetime of the hooked page. This only matters
+  while the hook is injected for an authorized test; it changes nothing about
+  the target's normal behaviour once the Match & Replace rule is removed.
+- `importKey` only captures raw keys for AES-family/ChaCha20-Poly1305
+  algorithms (see the comment above `isSymmetricCipherAlgo` in the same
+  file) — an HMAC or ECDSA raw import is left alone.
+
 ## After capture
 
 ```bash
@@ -256,6 +272,23 @@ relay capture --port 9091
 ```
 
 ---
+
+### Аюулгүй байдлын тэмдэглэл
+
+- **`deriveKey` нь хуудасны өөрийнх нь хүссэнээс үл хамааран `extractable:
+  true`-г үргэлж тулгадаг** (`session_key_capture.js`-ийн `deriveKey`
+  wrapper-ийн comment-ийг үз). Энэ нь санаатай хийсэн зүйл: hook нь derive
+  хийсэн AES key-ийн raw байтыг уншихын тулд `exportKey` хийх ёстой,
+  харин хуудас `extractable: false` гэж тэмдэглэсэн key-г export хийх
+  боломжгүй. Үр дагавар нь: `extractable: false`-д найдаж хамгаалалт
+  хийсэн хуудас (жишээ нь, XSS raw key-г exfiltrate хийхээс сэргийлэх
+  зорилгоор өөрийн script ч raw key уншихгүй байлгах) hook ажиллаж байх
+  хугацаанд энэ хамгаалалтаа алддаг. Энэ нь зөвхөн зөвшөөрөгдсөн тестийн
+  явцад hook тарьсан үед л хамаарна — Match & Replace дүрмийг устгасны
+  дараа target-ийн энгийн зан төлөвт юу ч өөрчлөгдөхгүй.
+- `importKey` нь зөвхөн AES-гэр бүл/ChaCha20-Poly1305 алгоритмын raw
+  key-г барьдаг (мөн файлын `isSymmetricCipherAlgo`-ийн дээрх comment-ийг
+  үз) — HMAC эсвэл ECDSA raw import-ыг хөндөхгүй.
 
 ### Барьсны дараа
 
