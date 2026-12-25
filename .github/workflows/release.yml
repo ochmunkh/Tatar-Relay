@@ -28,7 +28,7 @@ jobs:
 
       # CycloneDX SBOM of exactly what a user installs: the package and its
       # runtime dependencies, resolved in a clean venv (no build/audit tools).
-      - name: SBOM (CycloneDX)
+      - name: SBOM (CycloneDX, Python)
         run: |
           set -euo pipefail
           VER="${GITHUB_REF_NAME}"
@@ -38,6 +38,19 @@ jobs:
           pip install --quiet "cyclonedx-bom==9.0.0"
           cyclonedx-py environment --output-format JSON \
             -o "dist/tatar-relay-${VER}.sbom.cdx.json" sbomenv/bin/python
+
+      # The Python SBOM above has no visibility into burp/lib/*.jar — those
+      # two pinned jars (Montoya API, Gson) are the Java half of what ships
+      # inside tatar-relay-burp.jar, so they get their own SBOM rather than
+      # being supply-chain-invisible. tools/burp_sbom.py is the single source
+      # of truth for their pinned hashes; tests/test_burp_sbom.py keeps it in
+      # sync with .github/build-jar.sh's own copy of the same pins.
+      - name: SBOM (CycloneDX, Burp extension Java deps)
+        run: |
+          set -euo pipefail
+          VER="${GITHUB_REF_NAME}"
+          mkdir -p dist
+          python tools/burp_sbom.py "dist/tatar-relay-${VER}.burp.sbom.cdx.json"
 
       - name: Assemble release assets (jar + source tarball + checksums)
         run: |
@@ -49,7 +62,8 @@ jobs:
           git archive --format=tar.gz --prefix="tatar-relay-${VER}/" -o "dist/tatar-relay-${VER}.tar.gz" HEAD
           cd dist
           sha256sum "tatar-relay-burp-${VER}.jar" "tatar-relay-${VER}.tar.gz" \
-                    "tatar-relay-${VER}.sbom.cdx.json" > SHA256SUMS
+                    "tatar-relay-${VER}.sbom.cdx.json" \
+                    "tatar-relay-${VER}.burp.sbom.cdx.json" > SHA256SUMS
           echo "----- SHA256SUMS -----"; cat SHA256SUMS
 
       # SLSA build provenance, signed keylessly via Sigstore and verifiable with

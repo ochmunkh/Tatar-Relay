@@ -112,6 +112,13 @@ red with the reason.
   extraction comes later.
 - The extension never sends a broken request: any bridge/pipeline error falls
   back to the original bytes (or withholds a failed seal) and logs a reason.
+- **Captured keys can end up in your Burp project file.** A `--var` value, a
+  live-captured session key, or a decrypted plaintext you view in the editor
+  tab can be written into the open Repeater/Proxy item and persisted the next
+  time you save the Burp project — the same way any other request/response
+  data is. Treat a saved `.burp` project file carrying Class B/C target traffic
+  as containing that key material, and do not hand one to anyone who should
+  not have the key.
 
 ---
 
@@ -220,3 +227,10 @@ Fail-closed: reseal амжилтгүй бол (ж: scope-оос гарсан) pl
 - Live Preview ба byte-diff самбар дараагийнх; Burp дотроос key салгах нь дараа нь.
 - Extension нь эвдэрсэн request хэзээ ч илгээхгүй: ямар ч алдаа гарвал анхны байт
   руу буцаж (эсвэл амжилтгүй seal-ийг хориглож) шалтгааныг бичнэ.
+- **Барьсан key Burp-ийн project файлд үлдэж болзошгүй.** `--var`-аар өгсөн
+  утга, live-capture хийсэн session key, эсвэл editor tab-д харж байгаа
+  decrypted plaintext — эдгээр нь нээлттэй Repeater/Proxy item-ийн нэг хэсэг
+  тул Burp project-оо хадгалахад бусад request/response дата шиг адилхан
+  диск рүү бичигдэнэ. Class B/C target-ийн traffic агуулсан `.burp` project
+  файлыг тэр key material-ыг өөртөө агуулж байна гэж үзэж, key мэдэх ёсгүй
+  хэнд ч бүү дамжуул.

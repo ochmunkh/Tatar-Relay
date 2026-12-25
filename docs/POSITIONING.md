@@ -14,6 +14,7 @@ inside Burp.
 |------|--------------------|---------------------------|
 | **Hackvertor** (Burp) | Inline tag-based encode/encrypt/decrypt in Burp; custom code via tags | Tag-oriented and per-request; no reusable *profile* per target, no live key capture, no scheme detection, no automatic reseal of ts/nonce/HMAC |
 | **CyberChef** | Declarative "recipe" of transforms, huge operation set | Not a proxy; not wired into the Burp intercept/Repeater flow; no live session-key capture; no reseal-in-place |
+| **CSTC / UnDecrypt** (Burp) | CyberChef-style recipe editing directly inside Burp's Repeater | Closest adjacent tools: a per-request recipe, same as Hackvertor/CyberChef in this respect — no reusable per-target *profile*, no live key capture, no scheme detection, no automatic reseal of ts/nonce/HMAC |
 | **Frida** | Hooks crypto at runtime (great for mobile) | A scripting toolkit, not a Burp editing workflow; you still hand-write the decrypt/edit/re-encrypt loop |
 | **Piper / per-cipher BApps** | Pipe requests through external tools / one specific cipher | Point solutions; no general profile + pipeline + detection system |
 | **A per-engagement Python script** | Fully custom, fast for one target | Thrown away every time; breaks when the algorithm changes; not shareable |
@@ -59,6 +60,7 @@ TLS дээр **өөрийн шифрлэлт нэмсэн** апптай ажи�
 |------|---------------|----------------------------|
 | **Hackvertor** (Burp) | Burp дотор tag-аар inline encode/encrypt/decrypt | Tag-төвтэй, per-request; target бүрт дахин ашиглагдах *profile* байхгүй, live key барихгүй, схем илрүүлэхгүй, ts/nonce/HMAC reseal автомат биш |
 | **CyberChef** | Declarative recipe, асар олон үйлдэл | Proxy биш; Burp intercept/Repeater урсгалд ороогүй; live key барихгүй; reseal-in-place байхгүй |
+| **CSTC / UnDecrypt** (Burp) | CyberChef-шиг recipe-ийг шууд Burp Repeater дотор засварлана | Хамгийн ойрхон хэрэгслүүд: Hackvertor/CyberChef-тэй адил per-request recipe — target бүрт дахин ашиглагдах *profile* байхгүй, live key барихгүй, схем илрүүлэхгүй, ts/nonce/HMAC reseal автомат биш |
 | **Frida** | Runtime дээр крипто hook (мобайлд сайн) | Scripting toolkit, Burp editing workflow биш; decrypt/edit/encrypt гогцоог гараар бичсэн хэвээр |
 | **Piper / нэг cipher BApp** | Гадаад tool руу дамжуулах / нэг тодорхой cipher | Цэгэн шийдэл; ерөнхий profile + pipeline + detection систем биш |
 | **Engagement бүрийн Python скрипт** | Бүрэн custom, нэг target-д хурдан | Удаа болгонд хаягддаг; алгоритм солигдоход эвдэрдэг; хуваалцах боломжгүй |

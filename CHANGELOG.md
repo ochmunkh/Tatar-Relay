@@ -90,7 +90,20 @@
   bridge (`com.sun.net.httpserver.HttpServer`) ашиглан decrypt request-д
   headers object илгээгдэж байгааг, мөн decrypt/encrypt хариунаас
   headers зөв parse хийгдэж байгааг баталгаажуулсан.
-- Нийт: **344 тест** (Python) + Java LogicTest (22) /ExtensionLoadTest (10).
+- **Burp extension jar-ын dependency-уудад checksum pin + тусдаа Java SBOM
+  нэмсэн** (supply-chain hardening). Өмнө нь `.github/build-jar.sh` нь
+  Montoya API/Gson jar-ыг checksum шалгалтгүйгээр `curl`-аар татдаг байсан —
+  BUILD.md-д хүлээгдэх SHA-256 бичсэн ч юу ч үүнийг баталгаажуулдаггүй байв.
+  Одоо татсан (эсвэл кэшлэгдсэн) jar бүрийг BUILD.md-ийн яг тэр SHA-256-тай
+  тулгаж шалгаад, таарахгүй бол файлыг устгаад CI-г зогсооно (checksum хоёул
+  Maven Central-аас шинээр татаж тулгасан: Montoya API болон Gson). Мөн
+  release workflow-д Java SBOM (`tools/burp_sbom.py` → CycloneDX JSON, Montoya
+  API + Gson хоёрын purl/hash) нэмэгдсэн — өмнө нь зөвхөн Python venv-ийн SBOM
+  гардаг байсан тул tatar-relay-burp.jar дотор очдог 2 Java dependency
+  supply-chain баримтжуулалтад "үл үзэгдэх" байсан. `tests/test_burp_sbom.py`
+  нь `tools/burp_sbom.py`-ийн pinned hash болон `build-jar.sh`-ийн pinned
+  hash хоёр хоорондоо зөрөхгүй байгааг CI-д байнга шалгана (3 шинэ тест).
+- Нийт: **347 тест** (Python) + Java LogicTest (22) /ExtensionLoadTest (10).
 
 ## [0.8.0] — 2026-11-22 · Bridge & supply-chain hardening, async Burp editors, Intruder fuzzing
 

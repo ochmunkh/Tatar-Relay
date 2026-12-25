@@ -9,7 +9,7 @@ they were plain HTTP, right inside Burp.
 
 <p align="center">
   <a href="https://github.com/ochmunkh/Tatar-Relay/actions/workflows/ci.yml"><img src="https://github.com/ochmunkh/Tatar-Relay/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/tests-344-brightgreen" alt="tests">
+  <img src="https://img.shields.io/badge/tests-347-brightgreen" alt="tests">
   <a href="https://github.com/ochmunkh/Tatar-Relay/releases"><img src="https://img.shields.io/github/v/release/ochmunkh/Tatar-Relay" alt="release"></a>
   <img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="license">
 </p>
@@ -44,6 +44,10 @@ and it re-encrypts and re-seals (HMAC, nonce, timestamp) on the way out — for 
 > ⚠️ **Authorized testing only.** Do not use against systems you do not own or do
 > not have explicit permission to test. Tatar Relay works with keys *you*
 > legitimately hold for testing you are authorized to perform.
+
+To be unambiguous: Tatar Relay does not recover keys or break cryptography
+(see [THREAT_MODEL.md](THREAT_MODEL.md)) — it reads and re-seals ciphertext
+using keys the tester already holds.
 
 ### Why not just X?
 
@@ -170,7 +174,7 @@ loader refuses hooks unless `security.allow_python_hooks: true`). Scope is
 
 ```bash
 pip install -e .[dev]
-pytest            # 344 tests: unit + round-trip + golden + fuzz/hostile-input
+pytest            # 347 tests: unit + round-trip + golden + fuzz/hostile-input
 ```
 
 ### Roadmap
@@ -214,6 +218,10 @@ timestamp) хийж, **request болон response** хоёуланг дэмжи
 
 > ⚠️ **Зөвхөн зөвшөөрөлтэй тест.** Өөрийн эзэмшдэггүй, эсвэл тест хийх тодорхой
 > зөвшөөрөлгүй систем дээр бүү ашигла.
+
+Тодорхой болгож хэлбэл: Tatar Relay түлхүүр сэргээдэггүй, крипто эвддэггүй
+(дэлгэрэнгүйг [THREAT_MODEL.md](THREAT_MODEL.md)-ээс үзнэ үү) — зөвхөн тестер
+аль хэдийн эзэмшиж байгаа түлхүүрээр ciphertext-ийг уншиж, дахин нууцалдаг.
 
 ### Яагаад өөр tool биш вэ?
 
@@ -321,7 +329,7 @@ Python код агуулагдаж болох тул дурын код ажил�
 
 ```bash
 pip install -e .[dev]
-pytest            # 344 тест: unit + round-trip + golden + fuzz/дайсагч оролт
+pytest            # 347 тест: unit + round-trip + golden + fuzz/дайсагч оролт
 ```
 
 ### Замын зураг
