@@ -62,8 +62,8 @@ def _ctx(**vars_) -> Context:
     return c
 
 
-def _cbc(key: bytes, plain: bytes = PLAIN) -> bytes:
-    iv = os.urandom(16)
+def _cbc(key: bytes, plain: bytes = PLAIN, iv: bytes = None) -> bytes:
+    iv = os.urandom(16) if iv is None else iv
     padder = PKCS7(128).padder()
     body = padder.update(plain) + padder.finalize()
     enc = Cipher(algorithms.AES(key), modes.CBC(iv)).encryptor()
@@ -193,9 +193,21 @@ def test_the_regressed_case_fails_loudly_never_silently(spec, mk, expected):
     result: CBC on the PKCS7 check, GCM and ChaCha20-Poly1305 on the AEAD tag,
     and ChaCha20 on the length before it even tries. No plausible-looking
     plaintext is ever returned, which is what makes the change safe to keep.
+
+    CBC's rejection is a PKCS7-padding check on the *decrypted* last byte,
+    which a wrong key produces a pseudorandom value for — roughly a 1-in-256
+    chance across random IVs that it happens to decode as valid padding
+    anyway, which previously made this one assertion flaky under CI's
+    `os.urandom(16)` IV (observed: intermittent "DID NOT RAISE" on the CBC
+    case alone, never on GCM/ChaCha, exactly as this probability predicts).
+    The CBC case is pinned to a fixed IV, independently confirmed by direct
+    computation to decrypt to an invalid pad byte (117) under the wrong key,
+    so the assertion is deterministic rather than a 255-in-256 bet.
     """
+    iv = bytes(range(16)) if spec is CBC else None
+    ciphertext = mk(AMBIGUOUS_UTF8, iv=iv) if spec is CBC else mk(AMBIGUOUS_UTF8)
     with pytest.raises(DecryptError) as ei:
-        build_step(spec).forward(mk(AMBIGUOUS_UTF8), _ctx(k=AMBIGUOUS))
+        build_step(spec).forward(ciphertext, _ctx(k=AMBIGUOUS))
     assert ei.value.category == expected
 
 
