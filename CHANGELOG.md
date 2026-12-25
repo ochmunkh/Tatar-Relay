@@ -103,7 +103,22 @@
   supply-chain баримтжуулалтад "үл үзэгдэх" байсан. `tests/test_burp_sbom.py`
   нь `tools/burp_sbom.py`-ийн pinned hash болон `build-jar.sh`-ийн pinned
   hash хоёр хоорондоо зөрөхгүй байгааг CI-д байнга шалгана (3 шинэ тест).
-- Нийт: **347 тест** (Python) + Java LogicTest (22) /ExtensionLoadTest (10).
+- **Envelope `{ in: none }` — body-гүй (headers-only) channel дэмжлэг.**
+  Нэг target-ийн GET handshake шиг body-гүй, зөвхөн `envelope.headers[]`-ээр
+  шифрлэгдсэн утга дамждаг channel-д өмнө нь ямар ч locate стратеги тохирохгүй
+  байв: `regex`/`json_field` нь хоосон body дээр "no match" болж
+  `locate_failed`-ээр унадаг, харин `raw`-г хуурамчаар ашиглавал хоосон
+  "plaintext" утга хэрэггүй гарна. `envelope.locate: [ { in: none } ]`
+  (additive, Profile v1 contract #1) нь энэ тохиолдлыг ил тод зарладаг:
+  body-ийн агуулгаас үл хамааран үргэлж тохирч, `""`-г payload болгож
+  буцаана (headers л бодит decrypt/encrypt хийнэ), `rebuild` дээр анхны
+  body-г (ихэвчлэн хоосон) хэвээр нь буцаана. `regex`/`json_field` нь
+  өөрчлөгдөөгүй — хоосон body дээр хэвээрээ fail-closed. Шинэ public demo
+  `examples/headers-only-get.yaml`. 6 шинэ тест (`tests/test_envelope_none.py`,
+  engine+bridge хоёр түвшинд), хуучин кодын эсрэг тулгаж баталгаажуулсан
+  (5/6 хуучин кодоор унасан, зөвхөн "regex хэвээрээ fail-closed" гэсэн
+  өөрчлөгдөөгүй зан төлөвийг шалгасан тест хоёр талдаа pass).
+- Нийт: **353 тест** (Python) + Java LogicTest (22) /ExtensionLoadTest (10).
 
 ## [0.8.0] — 2026-11-22 · Bridge & supply-chain hardening, async Burp editors, Intruder fuzzing
 

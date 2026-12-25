@@ -51,6 +51,12 @@ be split off before decryption.
   directions) to the decrypt/encrypt JSON-RPC calls and a `--header
   NAME=VALUE` CLI flag, so a Class C profile's headers now actually flow
   through Burp and the CLI, not only through a hand-built `Context` in a test.
+- **Body-less variant (a handshake/auth GET with no body at all):** `envelope.
+  locate: [ { in: none } ]` (v0.9) declares a channel with no body-level
+  payload — unlike `regex`/`json_field`, it always matches rather than
+  failing closed on an empty body, so a profile where only
+  `envelope.headers[]` carries anything no longer needs a body payload to
+  locate. See `examples/headers-only-get.yaml`.
 
 ### D. Opaque token / no app-layer crypto
 Bearer/JWT tokens, RSA-wrapped one-shots, or plain TLS-only traffic. Nothing to

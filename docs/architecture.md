@@ -79,6 +79,7 @@ Envelope нь wire bytes-аас **payload**-г салгаж авах, буцаа
 | `json_field` | JSON объектын нэг талбар |
 | `header` | HTTP header утга (rebuild дээр re-encrypt хийж буцааж бичнэ) |
 | `regex` | Regex capture group 1 |
+| `none` | Body-д payload огт байхгүй (ж: body-гүй GET, зөвхөн `envelope.headers[]`-ээр дамжуулдаг) — body-ийн агуулгаас үл хамааран үргэлж тохирно, `""`-г payload болгож буцаана, rebuild дээр анхны body-г хэвээр нь буцаана |
 
 Тохирсон стратегийн **skeleton** (хүрээ) `ctx._scratch["envelope"]`-д хадгалагдана. `rebuild()` дуудагдахад skeleton ашиглан дахин угсардаг.
 
@@ -97,6 +98,20 @@ envelope:
 ```
 
 `ChannelPipeline.decrypt()` нь body-г задалсны дараа эдгээр header-ыг **байрд нь** decrypt хийж ил болгоно; `encrypt()` нь буцаад дахин шифрлэнэ (`_decrypt_headers` / `_encrypt_headers`). Тухайн header байхгүй бол алгасна. Header доторх `python` step-ийг мөн `allow_python_hooks` хамгаална.
+
+Зарим channel дээр (ж: body-гүй GET) шифрлэгдсэн зүйл зөвхөн header-үүдэд л байдаг — body-д locate хийх payload огт байхгүй. Ийм тохиолдолд `locate: [ { in: none } ]` ашиглана:
+
+```yaml
+request:
+  envelope:
+    locate: [ { in: none } ]
+    headers:
+      - name: "X-Device-Id"
+        transform: [ base64_decode, aes_decrypt: {...}, as_text ]
+  transform: []   # body талд ямар ч payload байхгүй тул хоосон
+```
+
+`regex`/`json_field` стратеги хоосон body дээр "no match" болж `locate_failed`-ээр унах байсан газар `none` нь үргэлж тохирч, body-г хэвээр нь (`""` payload-тай) дамжуулна — headers л бодит ажлыг хийнэ. Жишээ: `examples/headers-only-get.yaml`.
 
 ### 2.4 Transform Steps (`steps/`)
 

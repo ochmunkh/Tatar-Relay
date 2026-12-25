@@ -43,6 +43,21 @@ class Envelope:
                 if kind == "raw":
                     ctx._scratch["envelope"] = {"kind": "raw"}
                     return body
+                if kind == "none":
+                    # No body-level payload at all (a Class C request/response
+                    # that carries everything in envelope.headers[] — e.g. a
+                    # GET with an empty body and encrypted custom headers).
+                    # Always matches regardless of body content: declaring it
+                    # is an explicit statement "this channel has no envelope",
+                    # not a best-effort fallback, so it never silently masks a
+                    # locate_failed on a channel that *was* meant to have one.
+                    # Returns "" (not the raw body bytes) so the JSON-RPC
+                    # bridge can always serialize "plaintext" without a
+                    # profile needing a dummy transform step just to make the
+                    # body side JSON-safe; rebuild below restores the real
+                    # original body regardless of what the empty payload did.
+                    ctx._scratch["envelope"] = {"kind": "none", "body": body}
+                    return ""
                 if kind == "json_field":
                     obj = json.loads(body.decode("utf-8"))
                     field = strat["field"]
@@ -83,6 +98,11 @@ class Envelope:
         kind = env["kind"]
         if kind == "raw":
             return payload
+        if kind == "none":
+            # Nothing to rebuild from the (non-existent) payload — the body
+            # goes out exactly as it came in; only envelope.headers[] carried
+            # anything, and _encrypt_headers writes those back separately.
+            return env["body"]
         if kind == "json_field":
             skeleton = dict(env["skeleton"])
             skeleton[env["field"]] = payload
@@ -107,6 +127,8 @@ class Envelope:
             return {"kind": "json_field", "field": first["field"], "skeleton": {}}
         if kind == "raw":
             return {"kind": "raw"}
+        if kind == "none":
+            return {"kind": "none", "body": b""}
         raise DecryptError(
             category="internal",
             message=f"cannot encrypt from scratch with envelope '{kind}' "

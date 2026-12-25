@@ -1,0 +1,49 @@
+# headers-only-get.yaml — the "full symmetric envelope" class (Class C), the
+# body-less variant: a GET request with an empty body where everything
+# encrypted lives in custom headers. Illustrative example, fictional target.
+# Authorized testing only.
+#
+# A `regex`/`json_field` envelope locate strategy would fail on an empty body
+# (nothing to match -> locate_failed); `{ in: none }` is the explicit way to
+# say "this channel has no body-level payload at all" — it always matches,
+# and only envelope.headers[] does any real decrypting/re-encrypting.
+#
+#   relay bridge examples/headers-only-get.yaml --var session_key=<hex> --capture
+#
+# Header field: base64( 12-byte nonce || AES-GCM(ct||tag) )   (one per header)
+name: "headers-only-get"
+
+scope:
+  hosts: [ "api\\.example\\.com$" ]
+  paths: [ "^/cust-apis/handshake$" ]
+
+# REQUEST: empty body (GET), two encrypted headers carry the real payload.
+request:
+  envelope:
+    locate: [ { in: none } ]
+    headers:
+      - name: "X-Device-Id"
+        transform:
+          - base64_decode
+          - aes_decrypt: { mode: gcm, key: "${session_key}", iv: { source: prefix, length: 12 } }
+          - as_text
+      - name: "X-Client-Version"
+        transform:
+          - base64_decode
+          - aes_decrypt: { mode: gcm, key: "${session_key}", iv: { source: prefix, length: 12 } }
+          - as_text
+  transform: []   # nothing on the body side — see locate: { in: none } above
+
+# RESPONSE: same shape, in case the handshake reply also carries headers only.
+response:
+  envelope:
+    locate: [ { in: none } ]
+    headers:
+      - name: "X-Session-Hint"
+        transform:
+          - base64_decode
+          - aes_decrypt: { mode: gcm, key: "${session_key}", iv: { source: prefix, length: 12 } }
+          - as_text
+  transform: []
+
+view: { pretty_json: true, diff_preview: true }

@@ -22,6 +22,7 @@ captures/
 examples/*.yaml
 !examples/acme-bank-mobile.yaml
 !examples/full-envelope.yaml
+!examples/headers-only-get.yaml
 !examples/evp-aes-passphrase.yaml
 examples/*_hook.py
 # private target tests: name them *_local.py to keep them out of a public repo

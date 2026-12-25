@@ -9,10 +9,15 @@ are minor; renames/removals are breaking.
 optional `paths`), `vars` (extraction + `live`), and `request`/`response`
 pipelines, each `{ envelope, transform, reseal }`. `envelope` may also carry
 `headers[]` — per-header sub-pipelines for the full symmetric envelope class
-(additive in v0.5). An optional `schema_version` (integer; absent means 1) is
-checked fail-closed: a profile declaring a newer generation than this build
-supports is refused rather than mis-read (additive). See
-`examples/acme-bank-mobile.yaml` and `examples/full-envelope.yaml`.
+(additive in v0.5). `envelope.locate`'s `in:` kind gained `none` (additive in
+v0.9): declares a channel with no body-level payload at all (e.g. a body-less
+GET whose only encrypted material lives in `envelope.headers[]`) — it always
+matches regardless of body content, unlike `regex`/`json_field` which fail
+closed (`locate_failed`) on an empty body. An optional `schema_version`
+(integer; absent means 1) is checked fail-closed: a profile declaring a newer
+generation than this build supports is refused rather than mis-read
+(additive). See `examples/acme-bank-mobile.yaml`, `examples/full-envelope.yaml`
+and `examples/headers-only-get.yaml`.
 
 ## #2 — Context API
 `tatar_relay/context.py`. The object every step and hook receives:
